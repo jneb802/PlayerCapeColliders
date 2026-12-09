@@ -16,7 +16,7 @@ namespace PlayerCapeColliders
     {
         public const string Guid = "odin.playercapecolliders";
         public const string Name = "Player Cape Colliders";
-        public const string Version = "0.3.0";
+        public const string Version = "0.3.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> RadiusScale;
@@ -30,6 +30,24 @@ namespace PlayerCapeColliders
             CollisionMode = Config.Bind("General", "CollisionMode", ColliderCollisionConstraint.Mode.Edge, "Cape collision mode. Edge tests cape edges against the colliders, so limbs cannot pass between cape vertices.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo($"{Name} {Version} loaded");
+        }
+
+        // Some mod prefabs were saved for the old Unity Cloth, so their VisEquipment.m_clothColliders still holds
+        // UnityEngine.CapsuleCollider objects in a List<ColliderComponent> (Dreanegade Hunter Legacy 1.0.8 armor
+        // stands). MagicaCloth2 crashes natively on them when a cape is attached, so drop every entry that is not
+        // a ColliderComponent. The check uses the runtime type; a cast or a member call on such an entry is unsafe.
+        internal static void DropWrongTypeColliders(VisEquipment ve)
+        {
+            List<ColliderComponent> list = ve.m_clothColliders;
+            if (list == null)
+            {
+                return;
+            }
+            int removed = list.RemoveAll(c => ((object)c) != null && !(((object)c) is ColliderComponent));
+            if (removed > 0)
+            {
+                Log.LogWarning($"removed {removed} cloth colliders of the old Unity type from {ve.transform.root.name}/{ve.name}; MagicaCloth2 cannot use them");
+            }
         }
     }
 
@@ -80,6 +98,7 @@ namespace PlayerCapeColliders
 
         private static void Postfix(VisEquipment __instance)
         {
+            Plugin.DropWrongTypeColliders(__instance);
             if (!__instance.m_isPlayer || __instance.m_clothColliders == null)
             {
                 return;
@@ -157,6 +176,7 @@ namespace PlayerCapeColliders
     {
         private static void Prefix(VisEquipment __instance, GameObject item)
         {
+            Plugin.DropWrongTypeColliders(__instance);
             if (!__instance.m_isPlayer || item == null)
             {
                 return;
